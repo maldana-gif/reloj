@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Reloj checador</title>
+<meta name="theme-color" content="#13343b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Checador">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root{--bg:#f3f1ec;--card:#fff;--ink:#14212b;--muted:#5d6b75;--ent:#0f7a4a;--sal:#b4361f;--line:#d9d5cc;--brand:#13343b;--gold:#f2c14e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .top{background:var(--brand);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px}
+  .top img{width:30px;height:30px;border-radius:7px}
+  .top b{font-size:17px}
+  .wrap{max-width:440px;margin:0 auto;padding:12px 16px 40px}
+  .reloj{text-align:center;padding:14px 0 6px}
+  .hora{font-size:56px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+  .fecha{color:var(--muted);text-transform:capitalize}
+  .sitio{background:var(--brand);color:#fff;border-radius:14px;padding:14px 16px;margin:14px 0}
+  .sitio small{opacity:.75;display:block;font-size:13px}
+  .sitio b{font-size:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 16px;margin:14px 0}
+  label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+  input[type=text],input[type=password]{width:100%;font-size:20px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  .chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--muted);font-size:15px}
+  button{width:100%;min-height:52px;font-size:18px;font-weight:600;border:0;border-radius:12px;cursor:pointer;font-family:inherit}
+  .prim{background:var(--brand);color:#fff;margin-top:16px}
+  .botones{display:grid;gap:12px}
+  .btn-ent{background:var(--ent);color:#fff;min-height:88px;font-size:26px}
+  .btn-sal{background:var(--sal);color:#fff;min-height:88px;font-size:26px}
+  .tenue{opacity:.45}
+  .sug{outline:4px solid var(--gold);outline-offset:3px}
+  button:disabled{opacity:.6}
+  .msg{border-radius:12px;padding:14px 16px;margin:14px 0}
+  .ok{background:#e2f3ea;color:#0b5233}
+  .warn{background:#fff3d6;color:#6b4a00}
+  .err{background:#fbe3de;color:#7d2412}
+  .link{background:none;color:var(--muted);font-size:15px;font-weight:400;min-height:44px;text-decoration:underline}
+  .instalar{background:var(--gold);color:var(--ink);margin-top:6px}
+  .ios{font-size:15px;color:var(--muted)}
+  .legal{font-size:13px;color:var(--muted);text-align:center;margin-top:18px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="top"><img src="icon-192.png" alt=""><b>Reloj checador</b></div>
+<div class="wrap">
+  <div class="reloj">
+    <div class="hora" id="hora">--:--</div>
+    <div class="fecha" id="fecha"></div>
+  </div>
+
+  <div class="sitio"><small>Sitio</small><b id="sitioNombre">Se detecta con tu ubicación</b></div>
+
+  <div id="msg"></div>
+
+  <form class="card hidden" id="login" autocomplete="off">
+    <label for="num">Número de empleado</label>
+    <input type="text" id="num" autocapitalize="characters" required>
+    <label for="pin">PIN</label>
+    <input type="password" id="pin" inputmode="numeric" required>
+    <label class="chk"><input type="checkbox" id="recordar" checked> Recordar en este teléfono</label>
+    <button class="prim" type="submit" id="btnLogin">Continuar</button>
+  </form>
+
+  <div class="hidden" id="checar">
+    <p style="margin:4px 0 12px">Hola, <b id="nombre"></b></p>
+    <div class="botones">
+      <button class="btn-ent" id="btnEnt" type="button">ENTRADA</button>
+      <button class="btn-sal" id="btnSal" type="button">SALIDA</button>
+    </div>
+    <button class="link" id="btnSalirUsuario" type="button">No soy yo / cambiar usuario</button>
+  </div>
+
+  <div id="instalarBox" class="card hidden">
+    <b>Instala la app en tu celular</b>
+    <p class="ios" id="instalarTexto" style="margin:6px 0 0">Así la abres desde su ícono, sin buscar el link.</p>
+    <button class="instalar hidden" id="btnInstalar" type="button">Instalar app</button>
+  </div>
+
+  <p class="legal">Al checar se registra la hora oficial y la ubicación de tu celular en ese momento, solo para control de asistencia.</p>
+</div>
+
+<script>
+{
+  // URL de la app web de Apps Script (termina en /exec)
+  const API = 'https://script.google.com/macros/s/AKfycbwOYToSew6vnFTvD7NJ8jNQi7ciXwIOYjoezQ_QUM5p9oE-j1ukURLvfhNo28_MaqSxkg/exec';
+
+  const params = new URLSearchParams(location.search);
+  const SITIO = (params.get('sitio') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+    del(k){ try { localStorage.removeItem(k); } catch(e){} }
+  };
+  let usuario = null;
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+  function tic(){
+    const d = new Date();
+    $('hora').textContent = d.toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit',timeZone:'America/Mexico_City'});
+    $('fecha').textContent = d.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Mexico_City'});
+  }
+  tic(); setInterval(tic, 10000);
+
+  function mensaje(tipo, titulo, detalle){
+    const box = $('msg');
+    box.innerHTML = '';
+    if (!tipo) return;
+    const div = document.createElement('div');
+    div.className = 'msg ' + tipo;
+    const b = document.createElement('b'); b.textContent = titulo; div.appendChild(b);
+    if (detalle){ const p = document.createElement('div'); p.textContent = detalle; div.appendChild(p); }
+    box.appendChild(div);
+  }
+
+  function dispositivo(){
+    let id = store.get('rc_disp');
+    if (!id){ id = 'D' + Math.random().toString(36).slice(2,10) + Date.now().toString(36); store.set('rc_disp', id); }
+    return id;
+  }
+
+  async function llamar(accion, datos){
+    let r;
+    try {
+      r = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ accion }, datos || {})),
+        redirect: 'follow'
+      });
+    } catch(e){
+      throw new Error('No hay conexión. Revisa tus datos o señal y vuelve a intentar.');
+    }
+    let j;
+    try { j = await r.json(); } catch(e){ throw new Error('El servidor no respondió bien. Intenta de nuevo en un momento.'); }
+    if (!j.ok) throw new Error(j.error || 'Ocurrió un error.');
+    return j.data;
+  }
+
+  function mostrarLogin(){
+    usuario = null;
+    $('checar').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('num').value = store.get('rc_num') || '';
+    $('pin').value = '';
+  }
+
+  function mostrarChecar(nombre, ultimo){
+    $('login').classList.add('hidden');
+    $('checar').classList.remove('hidden');
+    $('nombre').textContent = nombre;
+    const ent = $('btnEnt'), sal = $('btnSal');
+    ent.classList.remove('sug','tenue'); sal.classList.remove('sug','tenue');
+    if (ultimo === 'ENTRADA'){ sal.classList.add('sug'); ent.classList.add('tenue'); }
+    else { ent.classList.add('sug'); if (ultimo === 'SALIDA') sal.classList.add('tenue'); }
+  }
+
+  async function identificar(num, pin, recordar){
+    $('btnLogin').disabled = true;
+    try {
+      const r = await llamar('estado', { num, pin });
+      usuario = { num, pin };
+      if (recordar){ store.set('rc_num', num); store.set('rc_pin', pin); }
+      else { store.del('rc_pin'); }
+      mensaje(null);
+      mostrarChecar(r.nombre, r.ultimo);
+    } catch(e){
+      mensaje('err', 'No se pudo entrar', e.message);
+      mostrarLogin();
+    } finally {
+      $('btnLogin').disabled = false;
+    }
+  }
+
+  function ubicacion(){
+    return new Promise((res, rej) => {
+      if (!navigator.geolocation) return rej(new Error('Este celular no permite obtener la ubicación.'));
+      navigator.geolocation.getCurrentPosition(
+        p => res(p.coords),
+        e => rej(new Error(e.code === 1
+          ? 'Debes permitir el acceso a tu ubicación para checar. Revisa los permisos de la app o del navegador.'
+          : 'No se pudo obtener tu ubicación. Activa el GPS, sal a cielo abierto y vuelve a intentar.')),
+        { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }
+      );
+    });
+  }
+
+  async function checar(tipo){
+    if (!usuario) return;
+    const botones = [$('btnEnt'), $('btnSal')];
+    botones.forEach(b => b.disabled = true);
+    mensaje('warn', 'Obteniendo tu ubicación…', 'Esto puede tardar unos segundos.');
+    try {
+      const c = await ubicacion();
+      mensaje('warn', 'Registrando ' + tipo.toLowerCase() + '…');
+      const r = await llamar('registrar', {
+        num: usuario.num, pin: usuario.pin, tipo, sitio: SITIO,
+        lat: c.latitude, lng: c.longitude, acc: c.accuracy, disp: dispositivo()
+      });
+      $('sitioNombre').textContent = r.sitio;
+      if (r.enRango === 'NO'){
+        mensaje('warn', r.tipo + ' registrada ' + r.hora + ' — fuera del sitio',
+          'Estás a ' + r.dist + ' m de ' + r.sitio + '. Tu checada quedó guardada y marcada para revisión.');
+      } else {
+        mensaje('ok', '✓ ' + r.tipo + ' registrada a las ' + r.hora, r.sitio + ' · ' + r.fecha);
+      }
+      mostrarChecar(r.nombre, r.tipo);
+    } catch(e){
+      mensaje('err', 'No se registró la checada', e.message);
+    } finally {
+      botones.forEach(b => b.disabled = false);
+    }
+  }
+
+  $('login').addEventListener('submit', ev => {
+    ev.preventDefault();
+    identificar($('num').value.trim().toUpperCase(), $('pin').value.trim(), $('recordar').checked);
+  });
+  $('btnEnt').addEventListener('click', () => checar('ENTRADA'));
+  $('btnSal').addEventListener('click', () => checar('SALIDA'));
+  $('btnSalirUsuario').addEventListener('click', () => { store.del('rc_pin'); mensaje(null); mostrarLogin(); });
+
+  // Instalación como app
+  const instalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let promptInstalar = null;
+  if (!instalada){
+    const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (esIOS){
+      $('instalarTexto').textContent = 'En Safari toca el botón Compartir (cuadro con flecha) y luego "Agregar a inicio".';
+      $('instalarBox').classList.remove('hidden');
+    }
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault(); promptInstalar = e;
+      $('btnInstalar').classList.remove('hidden');
+      $('instalarBox').classList.remove('hidden');
+    });
+    $('btnInstalar').addEventListener('click', async () => {
+      if (!promptInstalar) return;
+      promptInstalar.prompt();
+      await promptInstalar.userChoice.catch(()=>{});
+      promptInstalar = null;
+      $('instalarBox').classList.add('hidden');
+    });
+  }
+
+  async function iniciar(){
+    if (SITIO){
+      try {
+        const s = await llamar('infoSitio', { sitio: SITIO });
+        if (s) $('sitioNombre').textContent = s.nombre;
+      } catch(e){ /* si falla, el sitio se valida al checar */ }
+    }
+    const num = store.get('rc_num'), pin = store.get('rc_pin');
+    if (num && pin) identificar(num, pin, true);
+    else mostrarLogin();
+  }
+  iniciar();
+}
+</script>
+</body>
+</html>
