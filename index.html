@@ -48,6 +48,11 @@
   .ios{font-size:15px;color:var(--muted)}
   .legal{font-size:13px;color:var(--muted);text-align:center;margin-top:18px}
   .hidden{display:none}
+  .cam{position:fixed;inset:0;background:#0b1a1e;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px;color:#fff;text-align:center}
+  .cam.hidden{display:none}
+  .cam video{width:min(80vw,340px);height:min(80vw,340px);object-fit:cover;border-radius:50%;border:5px solid var(--gold);transform:scaleX(-1);background:#000}
+  .cam .btnFoto{background:var(--gold);color:var(--ink);max-width:340px}
+  .cam .link{color:#cfd8dc;max-width:340px}
 </style>
 </head>
 <body>
@@ -86,7 +91,15 @@
     <button class="instalar hidden" id="btnInstalar" type="button">Instalar app</button>
   </div>
 
-  <p class="legal">Al checar se registra la hora oficial y la ubicación de tu celular en ese momento, solo para control de asistencia.</p>
+  <p class="legal">Al checar se registra la hora oficial, la ubicación de tu celular y una foto tuya en ese momento, solo para control de asistencia.</p>
+</div>
+
+<div class="cam hidden" id="cam">
+  <b style="font-size:20px">Foto para tu checada</b>
+  <video id="video" playsinline autoplay muted></video>
+  <div style="opacity:.8">Mira a la cámara con buena luz</div>
+  <button class="btnFoto" id="btnFoto" type="button">Tomar foto y checar</button>
+  <button class="link" id="btnCancelarFoto" type="button">Cancelar</button>
 </div>
 
 <script>
@@ -196,17 +209,57 @@
     });
   }
 
+  function recortar(src, w, h){
+    const s = Math.min(w, h);
+    if (!s) return '';
+    const c = document.createElement('canvas');
+    c.width = c.height = 480;
+    c.getContext('2d').drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 480, 480);
+    return c.toDataURL('image/jpeg', 0.6);
+  }
+
+  // Abre la cámara frontal y regresa la foto (data URL). Si no hay cámara o no dan permiso, regresa ''.
+  function tomarFoto(){
+    return new Promise(async (res, rej) => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return res('');
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
+      } catch(e){ return res(''); }
+      const v = $('video');
+      v.srcObject = stream;
+      $('cam').classList.remove('hidden');
+      const cerrar = () => {
+        stream.getTracks().forEach(t => t.stop());
+        v.srcObject = null;
+        $('cam').classList.add('hidden');
+        $('btnFoto').onclick = null; $('btnCancelarFoto').onclick = null;
+      };
+      $('btnFoto').onclick = () => { const url = recortar(v, v.videoWidth, v.videoHeight); cerrar(); res(url); };
+      $('btnCancelarFoto').onclick = () => { cerrar(); rej(new Error('Cancelaste la foto. Para checar se necesita tu foto.')); };
+    });
+  }
+
   async function checar(tipo){
     if (!usuario) return;
     const botones = [$('btnEnt'), $('btnSal')];
     botones.forEach(b => b.disabled = true);
+    let foto = '';
+    try {
+      mensaje(null);
+      foto = await tomarFoto();
+    } catch(e){
+      mensaje('err', 'No se registró la checada', e.message);
+      botones.forEach(b => b.disabled = false);
+      return;
+    }
     mensaje('warn', 'Obteniendo tu ubicación…', 'Esto puede tardar unos segundos.');
     try {
       const c = await ubicacion();
       mensaje('warn', 'Registrando ' + tipo.toLowerCase() + '…');
       const r = await llamar('registrar', {
         num: usuario.num, pin: usuario.pin, tipo, sitio: SITIO,
-        lat: c.latitude, lng: c.longitude, acc: c.accuracy, disp: dispositivo()
+        lat: c.latitude, lng: c.longitude, acc: c.accuracy, disp: dispositivo(), foto
       });
       $('sitioNombre').textContent = r.sitio;
       if (r.enRango === 'NO'){
